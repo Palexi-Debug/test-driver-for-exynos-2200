@@ -13,14 +13,14 @@ cat > "$OUT/meta.json" <<JSON
 {
   "schemaVersion": 1,
   "name": "ExynosGTA",
-  "description": "GTA-V-Profil: Passthrough + FPS/Frametime-Messung (Xclipse)",
+  "description": "GTA-V-Profil: Perf: Anisotropie aus + FPS-Messung (Xclipse)",
   "author": "Beispiel",
   "packageVersion": "1",
   "vendor": "Samsung",
-  "driverVersion": "0.5-gta-hal",
+  "driverVersion": "0.6-gta-perf",
   "minApi": 28,
   "libraryName": "$LIB"
 }
 JSON
-(cd "$OUT" && zip -q ../ExynosGTA-0.5.zip "$LIB" meta.json)
-echo "Fertig: $(pwd)/ExynosGTA-0.5.zip"
+(cd "$OUT" && zip -q ../ExynosGTA-0.6.zip "$LIB" meta.json)
+echo "Fertig: $(pwd)/ExynosGTA-0.6.zip"

@@ -1,5 +1,5 @@
 /*
- * exynos_example.c - v0.5 (HAL-Passthrough fuer Samsung Xclipse, GTA-V-Profil)
+ * exynos_example.c - v0.6 (HAL-Passthrough fuer Samsung Xclipse, GTA-V-Profil)
  *
  * Erkenntnis aus dem Vergleich mit MdiEx/ExynosTools: Samsungs Vulkan-Treiber ist ein
  * Android-HAL-Modul. Er exportiert "HMI" (hw_module_t) und vk_icdGetInstanceProcAddrSG,
@@ -22,6 +22,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <android/log.h>
+#include <sys/system_properties.h>
 #include <vulkan/vulkan.h>
 
 #define TAG "ExynosExample"
@@ -142,11 +143,42 @@ static VkResult VKAPI_CALL my_QueuePresentKHR(VkQueue q, const VkPresentInfoKHR 
     return r;
 }
 
+
+/* ---- v0.6 Performance: Sampler-Tricks (weniger GPU-Last, etwas weniger Texturschaerfe) ----
+ * Abschalten per ADB: setprop debug.exynosgta.off 1   (Spiel neu starten)
+ * Nur Anisotropie aus; Mip-Bias: setprop debug.exynosgta.bias 0.5 (Standard 0.0 = aus) */
+static PFN_vkCreateSampler g_real_create_sampler;
+static unsigned g_sampler_patched;
+static int perf_off(void) {
+    char v[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.exynosgta.off", v);
+    return v[0] == '1';
+}
+static float bias_prop(void) {
+    char v[PROP_VALUE_MAX] = {0};
+    __system_property_get("debug.exynosgta.bias", v);
+    return v[0] ? (float)atof(v) : 0.0f;
+}
+static VkResult VKAPI_CALL my_CreateSampler(VkDevice d, const VkSamplerCreateInfo *ci,
+                                            const VkAllocationCallbacks *a, VkSampler *out) {
+    static int off = -1; static float bias;
+    if (off < 0) { off = perf_off(); bias = bias_prop(); LOG("Sampler-Hook: off=%d bias=%.2f", off, bias); }
+    if (off || !ci || ci->sType != VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO) return g_real_create_sampler(d, ci, a, out);
+    VkSamplerCreateInfo c = *ci;           /* pNext bleibt unveraendert */
+    if (c.anisotropyEnable) { c.anisotropyEnable = VK_FALSE; c.maxAnisotropy = 1.0f; g_sampler_patched++; if (g_sampler_patched % 25 == 1) LOG("Sampler: %u mit Anisotropie auf 1x gesetzt", g_sampler_patched); }
+    if (bias != 0.0f && c.maxLod > 0.0f) c.mipLodBias += bias;
+    return g_real_create_sampler(d, &c, a, out);
+}
+
 static PFN_vkVoidFunction VKAPI_CALL my_GetDeviceProcAddr(VkDevice d, const char *name) {
     PFN_vkVoidFunction fn = g_real_gdpa(d, name);
     if (fn && !strcmp(name, "vkQueuePresentKHR")) {
         g_real_present = (PFN_vkQueuePresentKHR)fn;
         return (PFN_vkVoidFunction)my_QueuePresentKHR;
+    }
+    if (fn && !strcmp(name, "vkCreateSampler")) {
+        g_real_create_sampler = (PFN_vkCreateSampler)fn;
+        return (PFN_vkVoidFunction)my_CreateSampler;
     }
     return fn;
 }
@@ -165,6 +197,10 @@ static PFN_vkVoidFunction VKAPI_CALL my_GetInstanceProcAddr(VkInstance inst, con
     if (!strcmp(name, "vkQueuePresentKHR")) {
         g_real_present = (PFN_vkQueuePresentKHR)fn;
         return (PFN_vkVoidFunction)my_QueuePresentKHR;
+    }
+    if (!strcmp(name, "vkCreateSampler")) {
+        g_real_create_sampler = (PFN_vkCreateSampler)fn;
+        return (PFN_vkVoidFunction)my_CreateSampler;
     }
     return fn;
 }
