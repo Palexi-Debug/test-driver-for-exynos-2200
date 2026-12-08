@@ -50,15 +50,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           Z0=$(ls src/dist/*.zip | head -1)
-          Z="src/dist/radv-xclipse-MAXPERF-27.0.0-devel-$RADV_COMMIT.zip"
+          Z="src/dist/radv-xclipse-MAXPERF2-27.0.0-devel-$RADV_COMMIT.zip"
           mv "$Z0" "$Z"
-          gh release create "radv-maxperf-$RADV_COMMIT" "$Z" \
-            --title "RADV Xclipse MaxPerf ($RADV_COMMIT)" \
-            --notes "RADV Xclipse 27.0.0-devel ($RADV_COMMIT) mit Submit-Pacing standardmaessig aus. Ueberschreibbar mit RADV_XCLIPSE_PACE=1 bzw. debug.radv_xclipse_pace 1."
+          gh release create "radv-maxperf2-$RADV_COMMIT" "$Z" \
+            --title "RADV Xclipse MaxPerf v2 ($RADV_COMMIT)" \
+            --notes "RADV Xclipse 27.0.0-devel ($RADV_COMMIT) mit Submit-Pacing aus und Anisotropie auf 2x begrenzt. Aenderbar: RADV_XCLIPSE_PACE, RADV_XCLIPSE_ANISO (-1 = aus der Begrenzung), RADV_XCLIPSE_LODBIAS bzw. die gleichnamigen debug.radv_xclipse_* Properties."
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RADV-MaxPerf-driver
+          name: RADV-MaxPerf2-driver
           path: |
             src/dist/*.zip
           if-no-files-found: error
