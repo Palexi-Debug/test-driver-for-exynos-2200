@@ -1,0 +1,64 @@
+name: Build RADV MaxPerf
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  RADV_COMMIT: cc87fdf
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Werkzeuge installieren
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build glslang-tools
+          pip install --break-system-packages meson mako packaging
+          meson --version; glslangValidator --version | head -1
+
+      - name: RADV-Xclipse-Quellcode holen (fester Commit)
+        run: |
+          git clone -q https://github.com/JimVulkan/radv-xclipse src
+          git -C src checkout -q "$RADV_COMMIT"
+          git -C src log -1 --format='%h %s' | cut -c1-120
+
+      - name: Max-Perf-Aenderungen anwenden
+        run: python3 radv-maxperf/apply_maxperf.py src
+
+      - name: Bauen
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "NDK=$NDK"
+          cd src
+          ./build.sh "$NDK"
+          ls -l dist
+
+      - name: Paket pruefen
+        run: |
+          cd src/dist
+          for z in *.zip; do unzip -l "$z"; unzip -p "$z" meta.json; done
+
+      # Dateien flach hochladen: das heruntergeladene Artifact-ZIP ist selbst der Treiber.
+      - name: Release mit dem Treiber-ZIP anlegen (einfacher Download am Handy)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Z0=$(ls src/dist/*.zip | head -1)
+          Z="src/dist/radv-xclipse-MAXPERF-27.0.0-devel-$RADV_COMMIT.zip"
+          mv "$Z0" "$Z"
+          gh release create "radv-maxperf-$RADV_COMMIT" "$Z" \
+            --title "RADV Xclipse MaxPerf ($RADV_COMMIT)" \
+            --notes "RADV Xclipse 27.0.0-devel ($RADV_COMMIT) mit Submit-Pacing standardmaessig aus. Ueberschreibbar mit RADV_XCLIPSE_PACE=1 bzw. debug.radv_xclipse_pace 1."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RADV-MaxPerf-driver
+          path: |
+            src/dist/*.zip
+          if-no-files-found: error
